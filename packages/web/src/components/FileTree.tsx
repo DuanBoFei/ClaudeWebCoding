@@ -191,6 +191,7 @@ function WorkspaceSection() {
       {isExpanded && (
         <div
           ref={dropZoneRef}
+          data-drop-zone="filetree"
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
@@ -198,16 +199,38 @@ function WorkspaceSection() {
         >
           {!fileTree.rootPath ? (
             <div className="px-4 py-6 text-center">
-              <div className="text-3xl mb-2">📁</div>
+              <div className="text-3xl mb-2 opacity-50">📁</div>
               <p className="text-xs text-tertiary mb-3">No workspace opened</p>
-              <button
-                onClick={handleSetWorkspace}
-                className="text-xs bg-accent-primary hover:brightness-110 text-white px-3 py-1.5 rounded transition-all"
-              >
-                Open Workspace
-              </button>
-              <p className="text-[10px] text-tertiary mt-2">
-                Or drag & drop files here
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={handleSetWorkspace}
+                  className="text-xs bg-accent-primary hover:brightness-110 text-white px-3 py-1.5 rounded transition-all"
+                >
+                  Open Workspace
+                </button>
+                <label className="text-xs text-secondary hover:text-primary cursor-pointer transition-colors">
+                  <input
+                    type="file"
+                    className="hidden"
+                    // @ts-expect-error webkitdirectory is non-standard
+                    webkitdirectory=""
+                    directory=""
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files.length > 0) {
+                        // Get the parent directory path from the first file
+                        const firstFile = e.target.files[0];
+                        const pathParts = firstFile.webkitRelativePath.split('/');
+                        if (pathParts.length > 0) {
+                          setRootPath(pathParts[0]);
+                        }
+                      }
+                    }}
+                  />
+                  Select Folder...
+                </label>
+              </div>
+              <p className="text-[10px] text-tertiary mt-3">
+                Or drag & drop files/folders here
               </p>
             </div>
           ) : fileTree.nodes.length === 0 ? (

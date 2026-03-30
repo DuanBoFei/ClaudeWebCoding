@@ -24,6 +24,29 @@ export default function Layout() {
     };
   }, [connect]);
 
+  // Prevent browser from opening files when dragged over the page
+  useEffect(() => {
+    const handleDragOver = (e: DragEvent) => {
+      e.preventDefault();
+    };
+    const handleDrop = (e: DragEvent) => {
+      // Only allow drops in the file tree area
+      const target = e.target as HTMLElement;
+      const isInFileTree = target.closest('[data-drop-zone="filetree"]');
+      if (!isInFileTree) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('dragover', handleDragOver);
+    document.addEventListener('drop', handleDrop);
+
+    return () => {
+      document.removeEventListener('dragover', handleDragOver);
+      document.removeEventListener('drop', handleDrop);
+    };
+  }, []);
+
   // Mobile check
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1280);
 
