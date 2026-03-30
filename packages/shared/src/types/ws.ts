@@ -28,6 +28,13 @@ export type WSMessageType =
   | 'pty.output'
   | 'pty.resize'
   | 'pty.exit'
+  // File tree
+  | 'filetree.list'
+  | 'filetree.expand'
+  | 'filetree.collapse'
+  | 'filetree.select'
+  | 'filetree.upload'
+  | 'filetree.watch'
   // Connection
   | 'ping'
   | 'pong'

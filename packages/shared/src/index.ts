@@ -32,3 +32,15 @@ export type {
   HILRequestWithStatus,
 } from './types/hil.js';
 export { RISK_LEVEL_COLORS, RISK_LEVEL_LABELS } from './types/hil.js';
+
+// File tree types
+export type {
+  FileNode,
+  FileTreeState,
+  FileTreeListPayload,
+  FileTreeExpandPayload,
+  FileTreeCollapsePayload,
+  FileTreeSelectPayload,
+  FileUploadPayload,
+  FileTreeWatchPayload,
+} from './types/filetree.js';

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Session, Message, WSMessage, AgentNode, HILRequestWithStatus, HILResponse } from '@claude-web/shared';
+import type { Session, Message, WSMessage, AgentNode, HILRequestWithStatus, HILResponse, FileNode, FileTreeState } from '@claude-web/shared';
 
 // WebSocket connection state
 interface WSState {
@@ -29,6 +29,15 @@ interface HILState {
   currentRequest: HILRequestWithStatus | null;
 }
 
+// File tree state
+interface FileTreeStoreState {
+  rootPath: string | null;
+  nodes: FileNode[];
+  selectedPath: string | null;
+  expandedPaths: Set<string>;
+  isDragging: boolean;
+}
+
 // Combined app state
 interface AppState {
   // WebSocket
@@ -52,6 +61,15 @@ interface AppState {
   hil: HILState;
   approveHIL: (id: string) => void;
   rejectHIL: (id: string, reason?: string) => void;
+
+  // File tree
+  fileTree: FileTreeStoreState;
+  setRootPath: (path: string) => void;
+  toggleFolder: (path: string) => void;
+  selectFile: (path: string) => void;
+  setDragging: (isDragging: boolean) => void;
+  uploadFiles: (files: FileList, targetPath: string) => void;
+  addFilesToTree: (files: { name: string; path: string; size: number }[]) => void;
 
   // Global handlers
   handleWSMessage: (message: WSMessage) => void;
@@ -223,6 +241,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     currentRequest: null,
   },
 
+  // File tree
+  fileTree: {
+    rootPath: null,
+    nodes: [],
+    selectedPath: null,
+    expandedPaths: new Set<string>(),
+    isDragging: false,
+  },
+
   approveHIL: (id: string) => {
     const { sendMessage } = get();
     sendMessage({
@@ -270,9 +297,139 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
   },
 
+  // File tree actions
+  setRootPath: (path: string) => {
+    set((state) => ({
+      fileTree: {
+        ...state.fileTree,
+        rootPath: path,
+        // Initialize with root node
+        nodes: [{
+          id: 'root',
+          name: path.split('/').pop() || path.split('\\').pop() || 'workspace',
+          path: path,
+          type: 'directory',
+          isExpanded: true,
+          children: [],
+        }],
+        expandedPaths: new Set([path]),
+      },
+    }));
+
+    // Request initial file list from server
+    const { sendMessage } = get();
+    sendMessage({
+      type: 'filetree.list',
+      payload: { path },
+      timestamp: Date.now(),
+      id: `ft-list-${Date.now()}`,
+    });
+  },
+
+  toggleFolder: (path: string) => {
+    const { fileTree, sendMessage } = get();
+    const isExpanded = fileTree.expandedPaths.has(path);
+    const newExpanded = new Set(fileTree.expandedPaths);
+
+    if (isExpanded) {
+      newExpanded.delete(path);
+    } else {
+      newExpanded.add(path);
+      // Request children if not loaded
+      sendMessage({
+        type: 'filetree.expand',
+        payload: { path },
+        timestamp: Date.now(),
+        id: `ft-expand-${Date.now()}`,
+      });
+    }
+
+    set((state) => ({
+      fileTree: {
+        ...state.fileTree,
+        expandedPaths: newExpanded,
+        nodes: state.fileTree.nodes.map((node) =>
+          node.path === path ? { ...node, isExpanded: !isExpanded } : node
+        ),
+      },
+    }));
+  },
+
+  selectFile: (path: string) => {
+    set((state) => ({
+      fileTree: {
+        ...state.fileTree,
+        selectedPath: path,
+      },
+    }));
+  },
+
+  setDragging: (isDragging: boolean) => {
+    set((state) => ({
+      fileTree: {
+        ...state.fileTree,
+        isDragging,
+      },
+    }));
+  },
+
+  uploadFiles: (files: FileList, targetPath: string) => {
+    const uploadedFiles: { name: string; path: string; size: number }[] = [];
+
+    Array.from(files).forEach((file) => {
+      uploadedFiles.push({
+        name: file.name,
+        path: `${targetPath}/${file.name}`,
+        size: file.size,
+      });
+    });
+
+    // Notify server about uploaded files
+    const { sendMessage } = get();
+    sendMessage({
+      type: 'filetree.upload',
+      payload: {
+        targetPath,
+        files: uploadedFiles,
+      },
+      timestamp: Date.now(),
+      id: `ft-upload-${Date.now()}`,
+    });
+
+    // Optimistically add to local tree
+    get().addFilesToTree(uploadedFiles);
+  },
+
+  addFilesToTree: (files: { name: string; path: string; size: number }[]) => {
+    set((state) => {
+      const newNodes = [...state.fileTree.nodes];
+
+      files.forEach((file) => {
+        const existingIndex = newNodes.findIndex((n) => n.path === file.path);
+        if (existingIndex === -1) {
+          newNodes.push({
+            id: `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            name: file.name,
+            path: file.path,
+            type: 'file',
+            size: file.size,
+            modifiedAt: Date.now(),
+          });
+        }
+      });
+
+      return {
+        fileTree: {
+          ...state.fileTree,
+          nodes: newNodes,
+        },
+      };
+    });
+  },
+
   // Global message handler
   handleWSMessage: (message: WSMessage) => {
-    const { chat, agent } = get();
+    const { chat, agent, fileTree } = get();
 
     switch (message.type) {
       case 'chat.delta': {
@@ -384,6 +541,57 @@ export const useAppStore = create<AppState>((set, get) => ({
               : state.hil.currentRequest,
           },
         }));
+        break;
+      }
+
+      case 'filetree.list': {
+        const payload = message.payload as { path: string; nodes: FileNode[] };
+        set((state) => ({
+          fileTree: {
+            ...state.fileTree,
+            nodes: payload.nodes,
+          },
+        }));
+        break;
+      }
+
+      case 'filetree.expand': {
+        const payload = message.payload as { path: string; nodes: FileNode[] };
+        set((state) => ({
+          fileTree: {
+            ...state.fileTree,
+            nodes: state.fileTree.nodes.map((node) =>
+              node.path === payload.path
+                ? { ...node, children: payload.nodes, isLoading: false }
+                : node
+            ),
+          },
+        }));
+        break;
+      }
+
+      case 'filetree.watch': {
+        const payload = message.payload as { path: string; changeType: string; node: FileNode };
+        // Handle file system changes
+        set((state) => {
+          const newNodes = [...state.fileTree.nodes];
+          const existingIndex = newNodes.findIndex((n) => n.path === payload.node.path);
+
+          if (payload.changeType === 'deleted' && existingIndex !== -1) {
+            newNodes.splice(existingIndex, 1);
+          } else if (payload.changeType === 'created' && existingIndex === -1) {
+            newNodes.push(payload.node);
+          } else if (payload.changeType === 'modified' && existingIndex !== -1) {
+            newNodes[existingIndex] = { ...newNodes[existingIndex], ...payload.node };
+          }
+
+          return {
+            fileTree: {
+              ...state.fileTree,
+              nodes: newNodes,
+            },
+          };
+        });
         break;
       }
 
