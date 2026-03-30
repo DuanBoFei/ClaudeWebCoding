@@ -44,3 +44,11 @@ export type {
   FileUploadPayload,
   FileTreeWatchPayload,
 } from './types/filetree.js';
+
+// File preview types
+export type {
+  FilePreviewState,
+  FilePreviewFile,
+  SupportedLanguage,
+} from './types/filepreview.js';
+export { getLanguageFromFilename, getLanguageLabel } from './types/filepreview.js';

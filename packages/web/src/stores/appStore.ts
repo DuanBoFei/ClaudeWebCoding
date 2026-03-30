@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { Session, Message, WSMessage, AgentNode, HILRequestWithStatus, HILResponse, FileNode, FileTreeState } from '@claude-web/shared';
+import type { Session, Message, WSMessage, AgentNode, HILRequestWithStatus, HILResponse, FileNode, FileTreeState, FilePreviewFile, SupportedLanguage } from '@claude-web/shared';
+import { getLanguageFromFilename } from '@claude-web/shared';
 
 // WebSocket connection state
 interface WSState {
@@ -38,6 +39,12 @@ interface FileTreeStoreState {
   isDragging: boolean;
 }
 
+// File preview state
+interface FilePreviewStoreState {
+  isOpen: boolean;
+  file: FilePreviewFile | null;
+}
+
 // Combined app state
 interface AppState {
   // WebSocket
@@ -70,6 +77,12 @@ interface AppState {
   setDragging: (isDragging: boolean) => void;
   uploadFiles: (files: FileList, targetPath: string) => void;
   addFilesToTree: (nodes: FileNode[]) => void;
+
+  // File preview
+  filePreview: FilePreviewStoreState;
+  openFilePreview: (filePath: string, fileName: string) => void;
+  closeFilePreview: () => void;
+  toggleFilePreview: () => void;
 
   // Global handlers
   handleWSMessage: (message: WSMessage) => void;
@@ -451,6 +464,67 @@ export const useAppStore = create<AppState>((set, get) => ({
         },
       };
     });
+  },
+
+  // File preview
+  filePreview: {
+    isOpen: false,
+    file: null,
+  },
+
+  openFilePreview: (filePath: string, fileName: string) => {
+    // Generate mock content based on file type
+    const language = getLanguageFromFilename(fileName);
+    let content = '';
+
+    // Mock content for different file types
+    const mockContents: Record<string, string> = {
+      javascript: `// ${fileName}\n// Generated preview content\n\nimport { useState, useEffect } from 'react';\n\nexport default function Component() {\n  const [data, setData] = useState(null);\n\n  useEffect(() => {\n    // Fetch data\n    fetchData().then(setData);\n  }, []);\n\n  return (\n    <div className=\"container\">\n      <h1>Hello World</h1>\n      {data && <pre>{JSON.stringify(data, null, 2)}</pre>}\n    </div>\n  );\n}`,
+      typescript: `// ${fileName}\n// Generated preview content\n\nimport type { FC } from 'react';\n\ninterface Props {\n  title: string;\n  count?: number;\n}\n\nexport const Component: FC<Props> = ({ title, count = 0 }) => {\n  return (\n    <div className=\"p-4\">\n      <h1>{title}</h1>\n      <p>Count: {count}</p>\n    </div>\n  );\n};`,
+      vue: `<template>\n  <div class=\"component\">\n    <h1>{{ title }}</h1>\n    <button @click=\"increment\">\n      Count: {{ count }}\n    </button>\n  </div>\n</template>\n\n<script setup>\nimport { ref } from 'vue';\n\nconst title = '${fileName}';\nconst count = ref(0);\n\nconst increment = () => {\n  count.value++;\n};\n</script>\n\n<style scoped>\n.component {\n  padding: 1rem;\n}\n</style>`,
+      markdown: `# ${fileName}\n\n## Introduction\n\nThis is a sample markdown file.\n\n## Features\n\n- Feature 1\n- Feature 2\n- Feature 3\n\n\`\`\`typescript\nconst example = 'code block';\nconsole.log(example);\n\`\`\`\n\n## Links\n\n[Link to documentation](https://example.com)`,
+      json: `{\n  "name": "${fileName.replace('.json', '')}",\n  "version": "1.0.0",\n  "description": "Sample configuration",\n  "scripts": {\n    "dev": "vite",\n    "build": "tsc && vite build",\n    "preview": "vite preview"\n  },\n  "dependencies": {\n    "react": "^18.2.0",\n    "vue": "^3.3.0"\n  }\n}`,
+      html: `<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>${fileName}</title>\n  <link rel=\"stylesheet\" href=\"./styles.css\">\n</head>\n<body>\n  <div id=\"app\">\n    <h1>Hello World</h1>\n    <p>Welcome to ${fileName}</p>\n  </div>\n  <script src=\"./app.js\"><\/script>\n</body>\n</html>`,
+      css: `/* ${fileName} */\n\n:root {\n  --primary-color: #d97757;\n  --bg-color: #13111C;\n  --text-color: #ffffff;\n}\n\n.container {\n  max-width: 1200px;\n  margin: 0 auto;\n  padding: 2rem;\n}\n\n.btn {\n  background: var(--primary-color);\n  color: white;\n  padding: 0.5rem 1rem;\n  border-radius: 4px;\n  transition: opacity 0.2s;\n}\n\n.btn:hover {\n  opacity: 0.9;\n}`,
+      python: `# ${fileName}\n# Generated preview content\n\ndef main():\n    \"\"\"Main function.\"\"\"\n    data = [1, 2, 3, 4, 5]\n    \n    # Process data\n    result = [x * 2 for x in data if x > 2]\n    \n    print(f\"Result: {result}\")\n    return result\n\nif __name__ == \"__main__\":\n    main()`,
+    };
+
+    content = mockContents[language] || `// ${fileName}\n// Preview content not available for this file type\n\nThis is a sample file preview.\n\nFile path: ${filePath}\nFile name: ${fileName}\nLanguage: ${language}`;
+
+    const newFile: FilePreviewFile = {
+      id: `preview-${Date.now()}`,
+      name: fileName,
+      path: filePath,
+      content,
+      language,
+      size: content.length,
+      modifiedAt: Date.now(),
+    };
+
+    set({
+      filePreview: {
+        isOpen: true,
+        file: newFile,
+      },
+    });
+  },
+
+  closeFilePreview: () => {
+    set((state) => ({
+      filePreview: {
+        ...state.filePreview,
+        isOpen: false,
+      },
+    }));
+  },
+
+  toggleFilePreview: () => {
+    set((state) => ({
+      filePreview: {
+        ...state.filePreview,
+        isOpen: !state.filePreview.isOpen,
+      },
+    }));
   },
 
   // Global message handler

@@ -44,6 +44,7 @@ function FileTreeNode({
   selectedPath,
   onToggle,
   onSelect,
+  onOpenFile,
 }: {
   node: FileNode;
   level?: number;
@@ -51,10 +52,15 @@ function FileTreeNode({
   selectedPath: string | null;
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
+  onOpenFile?: (path: string, name: string) => void;
 }) {
   const isExpanded = expandedPaths.has(node.path);
   const isSelected = selectedPath === node.path;
   const hasChildren = node.children && node.children.length > 0;
+
+  // Check if file is previewable
+  const isPreviewable = node.type === 'file' &&
+    /\.(js|ts|jsx|tsx|vue|html|css|scss|json|md|py|rs|go|java|cpp|c|h|hpp|sql|yml|yaml|toml|sh|bash|txt)$/i.test(node.name);
 
   return (
     <div>
@@ -62,13 +68,18 @@ function FileTreeNode({
         onClick={() => {
           if (node.type === 'directory') {
             onToggle(node.path);
+            onSelect(node.path);
+          } else if (isPreviewable && onOpenFile) {
+            onOpenFile(node.path, node.name);
+          } else {
+            onSelect(node.path);
           }
-          onSelect(node.path);
         }}
-        className={`w-full flex items-center gap-1 px-2 py-1 text-sm transition-colors ${
+        className={`w-full flex items-center gap-1 px-2 py-1 text-sm transition-colors cursor-pointer ${
           isSelected ? 'bg-accent-primary/20 text-primary' : 'text-secondary hover:bg-elevated/50'
-        }`}
+        } ${isPreviewable ? 'hover:text-accent-primary' : ''}`}
         style={{ paddingLeft: `${8 + level * 12}px` }}
+        title={isPreviewable ? `Click to preview ${node.name}` : node.name}
       >
         {node.type === 'directory' && (
           <span className="flex-shrink-0" onClick={(e) => { e.stopPropagation(); onToggle(node.path); }}>
@@ -78,6 +89,12 @@ function FileTreeNode({
         {node.type === 'file' && <span className="w-3 flex-shrink-0" />}
         <FileIcon type={node.type} isExpanded={isExpanded} />
         <span className="truncate">{node.name}</span>
+        {isPreviewable && (
+          <svg className="w-3 h-3 ml-auto text-tertiary opacity-0 group-hover:opacity-100" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+        )}
       </button>
 
       {node.type === 'directory' && isExpanded && hasChildren && (
@@ -91,6 +108,7 @@ function FileTreeNode({
               selectedPath={selectedPath}
               onToggle={onToggle}
               onSelect={onSelect}
+              onOpenFile={onOpenFile}
             />
           ))}
         </div>
@@ -101,7 +119,7 @@ function FileTreeNode({
 
 // Workspace section component
 function WorkspaceSection() {
-  const { fileTree, setRootPath, toggleFolder, selectFile, setDragging, uploadFiles, addFilesToTree } = useAppStore();
+  const { fileTree, setRootPath, toggleFolder, selectFile, setDragging, uploadFiles, addFilesToTree, openFilePreview } = useAppStore();
   const [isExpanded, setIsExpanded] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropZoneRef = useRef<HTMLDivElement>(null);
@@ -341,6 +359,7 @@ function WorkspaceSection() {
                   selectedPath={fileTree.selectedPath}
                   onToggle={toggleFolder}
                   onSelect={selectFile}
+                  onOpenFile={openFilePreview}
                 />
               ))}
             </div>

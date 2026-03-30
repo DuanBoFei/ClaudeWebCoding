@@ -5,9 +5,10 @@ import ChatArea from './ChatArea';
 import AgentPanel from './AgentPanel';
 import ConnectionStatus from './ConnectionStatus';
 import HILModal from './HILModal';
+import FilePreview from './FilePreview';
 
 export default function Layout() {
-  const { connect, wsState, hil, approveHIL, rejectHIL } = useAppStore();
+  const { connect, wsState, hil, filePreview, approveHIL, rejectHIL } = useAppStore();
 
   const handleApprove = useCallback((id: string) => {
     approveHIL(id);
@@ -85,8 +86,11 @@ export default function Layout() {
         <FileTree />
       </aside>
 
+      {/* File Preview Overlay */}
+      {filePreview.file && <FilePreview />}
+
       {/* Middle — Chat Area */}
-      <main className="flex-1 flex flex-col min-w-0" style={{ backgroundColor: '#13111C' }}>
+      <main className="flex-1 flex flex-col min-w-0 relative" style={{ backgroundColor: '#13111C' }}>
         <ChatArea />
       </main>
 
