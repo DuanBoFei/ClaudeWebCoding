@@ -73,7 +73,7 @@ export default function ChatArea() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Describe your next task or use / for commands..."
-            className="w-full bg-elevated border border-default rounded-lg px-4 py-3 pr-12 text-sm text-primary placeholder:text-tertiary focus:outline-none focus:border-accent-primary/50 focus:ring-1 focus:ring-accent-primary/50 resize-none"
+            className="w-full bg-elevated border border-default rounded-lg px-4 py-3 pr-12 text-sm text-primary placeholder:text-tertiary focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/30 resize-none transition-all"
             rows={3}
             disabled={chat.isStreaming}
           />

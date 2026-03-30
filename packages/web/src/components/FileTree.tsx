@@ -52,14 +52,17 @@ export default function FileTree() {
 
       {/* Token usage footer */}
       <div className="p-3 border-t border-default">
-        <div className="text-xs text-tertiary mb-1">Context Usage</div>
+        <div className="flex items-center justify-between text-xs text-tertiary mb-1">
+          <span>Context Usage</span>
+          <span>37%</span>
+        </div>
         <div className="h-1.5 bg-elevated rounded-full overflow-hidden">
           <div
             className="h-full bg-accent-primary rounded-full"
             style={{ width: '37%' }}
           />
         </div>
-        <div className="text-xs text-tertiary mt-1">74.9k / 200.0k</div>
+        <div className="text-xs text-tertiary mt-1">74.9k / 200.0k tokens</div>
       </div>
     </div>
   );

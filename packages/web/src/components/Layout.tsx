@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useState } from 'react';
 import { useAppStore } from '../stores/appStore';
 import FileTree from './FileTree';
 import ChatArea from './ChatArea';
@@ -24,8 +24,31 @@ export default function Layout() {
     };
   }, [connect]);
 
+  // Mobile check
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 1280);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 1280);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  if (isMobile) {
+    return (
+      <div className="flex items-center justify-center h-screen w-full bg-primary p-6 text-center">
+        <div>
+          <div className="text-4xl mb-4">💻</div>
+          <h1 className="text-lg font-medium text-primary mb-2">Desktop Only</h1>
+          <p className="text-sm text-secondary max-w-xs">
+            ClaudeWebCoding is optimized for desktop browsers. Please use a screen wider than 1280px.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-primary">
+    <div className="flex h-screen w-full min-w-[1280px] overflow-hidden bg-primary">
       {/* Connection status banner */}
       {wsState.error && (
         <div className="fixed top-0 left-0 right-0 z-50 bg-error/90 text-white px-4 py-2 text-sm text-center">
@@ -40,7 +63,7 @@ export default function Layout() {
       </aside>
 
       {/* Middle — Chat Area */}
-      <main className="flex-1 flex flex-col min-w-0 bg-primary">
+      <main className="flex-1 flex flex-col min-w-0" style={{ backgroundColor: '#13111C' }}>
         <ChatArea />
       </main>
 
