@@ -101,7 +101,7 @@ function FileTreeNode({
 
 // Workspace section component
 function WorkspaceSection() {
-  const { fileTree, setRootPath, toggleFolder, selectFile, setDragging, uploadFiles } = useAppStore();
+  const { fileTree, setRootPath, toggleFolder, selectFile, setDragging, uploadFiles, addFilesToTree } = useAppStore();
   const [isExpanded, setIsExpanded] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropZoneRef = useRef<HTMLDivElement>(null);
@@ -118,16 +118,110 @@ function WorkspaceSection() {
     setDragging(false);
   }, [setDragging]);
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  // Recursively read directory entries
+  const readDirectoryEntry = useCallback((entry: FileSystemDirectoryEntry): Promise<FileNode[]> => {
+    return new Promise((resolve) => {
+      const reader = entry.createReader();
+      const nodes: FileNode[] = [];
+
+      const readEntries = () => {
+        reader.readEntries((entries) => {
+          if (entries.length === 0) {
+            resolve(nodes);
+            return;
+          }
+
+          const promises = entries.map((childEntry) => {
+            if (childEntry.isFile) {
+              return new Promise<FileNode>((resolve) => {
+                (childEntry as FileSystemFileEntry).file((file) => {
+                  resolve({
+                    id: `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                    name: childEntry.name,
+                    path: `${entry.fullPath}/${childEntry.name}`,
+                    type: 'file',
+                    size: file.size,
+                    modifiedAt: file.lastModified,
+                  });
+                });
+              });
+            } else {
+              return readDirectoryEntry(childEntry as FileSystemDirectoryEntry).then((children): FileNode => ({
+                id: `dir-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                name: childEntry.name,
+                path: `${entry.fullPath}/${childEntry.name}`,
+                type: 'directory',
+                children,
+                isExpanded: false,
+              }));
+            }
+          });
+
+          Promise.all(promises).then((childNodes) => {
+            nodes.push(...childNodes);
+            readEntries(); // Continue reading if there are more entries
+          });
+        });
+      };
+
+      readEntries();
+    });
+  }, []);
+
+  const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setDragging(false);
 
-    const files = e.dataTransfer.files;
-    if (files.length > 0 && fileTree.rootPath) {
-      uploadFiles(files, fileTree.rootPath);
+    const items = e.dataTransfer.items;
+    if (!items || items.length === 0) return;
+
+    // If no workspace opened, create one from the first dropped item name
+    let rootPath = fileTree.rootPath;
+    if (!rootPath && items.length > 0) {
+      const firstItem = items[0].webkitGetAsEntry();
+      if (firstItem) {
+        rootPath = firstItem.fullPath || `/${firstItem.name}`;
+        setRootPath(rootPath);
+      }
     }
-  }, [setDragging, uploadFiles, fileTree.rootPath]);
+
+    if (!rootPath) return;
+
+    const nodes: FileNode[] = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i].webkitGetAsEntry();
+      if (!item) continue;
+
+      if (item.isFile) {
+        const fileEntry = item as FileSystemFileEntry;
+        const file = await new Promise<File>((resolve) => fileEntry.file(resolve));
+        nodes.push({
+          id: `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          name: item.name,
+          path: `${rootPath}/${item.name}`,
+          type: 'file',
+          size: file.size,
+          modifiedAt: file.lastModified,
+        });
+      } else if (item.isDirectory) {
+        const children = await readDirectoryEntry(item as FileSystemDirectoryEntry);
+        nodes.push({
+          id: `dir-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          name: item.name,
+          path: `${rootPath}/${item.name}`,
+          type: 'directory',
+          children,
+          isExpanded: false,
+        });
+      }
+    }
+
+    if (nodes.length > 0) {
+      addFilesToTree(nodes);
+    }
+  }, [setDragging, fileTree.rootPath, setRootPath, addFilesToTree, readDirectoryEntry]);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;

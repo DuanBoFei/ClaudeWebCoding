@@ -69,7 +69,7 @@ interface AppState {
   selectFile: (path: string) => void;
   setDragging: (isDragging: boolean) => void;
   uploadFiles: (files: FileList, targetPath: string) => void;
-  addFilesToTree: (files: { name: string; path: string; size: number }[]) => void;
+  addFilesToTree: (nodes: FileNode[]) => void;
 
   // Global handlers
   handleWSMessage: (message: WSMessage) => void;
@@ -396,32 +396,58 @@ export const useAppStore = create<AppState>((set, get) => ({
       id: `ft-upload-${Date.now()}`,
     });
 
-    // Optimistically add to local tree
-    get().addFilesToTree(uploadedFiles);
+    // Optimistically add to local tree - convert to FileNodes
+    const fileNodes: FileNode[] = uploadedFiles.map((file) => ({
+      id: `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      name: file.name,
+      path: file.path,
+      type: 'file',
+      size: file.size,
+      modifiedAt: Date.now(),
+    }));
+    get().addFilesToTree(fileNodes);
   },
 
-  addFilesToTree: (files: { name: string; path: string; size: number }[]) => {
+  addFilesToTree: (nodes: FileNode[]) => {
     set((state) => {
-      const newNodes = [...state.fileTree.nodes];
-
-      files.forEach((file) => {
-        const existingIndex = newNodes.findIndex((n) => n.path === file.path);
-        if (existingIndex === -1) {
-          newNodes.push({
-            id: `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-            name: file.name,
-            path: file.path,
-            type: 'file',
-            size: file.size,
-            modifiedAt: Date.now(),
-          });
+      // Helper to check if node exists
+      const nodeExists = (path: string, nodeList: FileNode[]): boolean => {
+        for (const node of nodeList) {
+          if (node.path === path) return true;
+          if (node.children && nodeExists(path, node.children)) return true;
         }
-      });
+        return false;
+      };
+
+      // Helper to merge nodes recursively
+      const mergeNodes = (existing: FileNode[], incoming: FileNode[]): FileNode[] => {
+        const result = [...existing];
+
+        for (const incomingNode of incoming) {
+          const existingIndex = result.findIndex((n) => n.path === incomingNode.path);
+
+          if (existingIndex === -1) {
+            // Node doesn't exist, add it
+            result.push(incomingNode);
+          } else if (incomingNode.type === 'directory' && incomingNode.children) {
+            // Directory exists, merge children recursively
+            const existingNode = result[existingIndex];
+            if (existingNode.type === 'directory') {
+              result[existingIndex] = {
+                ...existingNode,
+                children: mergeNodes(existingNode.children || [], incomingNode.children),
+              };
+            }
+          }
+        }
+
+        return result;
+      };
 
       return {
         fileTree: {
           ...state.fileTree,
-          nodes: newNodes,
+          nodes: mergeNodes(state.fileTree.nodes, nodes),
         },
       };
     });
