@@ -16,6 +16,11 @@ interface ChatState {
   messages: Message[];
   isStreaming: boolean;
   streamingContent: string;
+  tokenUsage: {
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+  };
 }
 
 // Agent tree state
@@ -39,10 +44,11 @@ interface FileTreeStoreState {
   isDragging: boolean;
 }
 
-// File preview state
+// File preview state - multi-tab
 interface FilePreviewStoreState {
   isOpen: boolean;
-  file: FilePreviewFile | null;
+  tabs: { id: string; file: FilePreviewFile; isDirty?: boolean }[];
+  activeTabId: string | null;
 }
 
 // Combined app state
@@ -72,17 +78,20 @@ interface AppState {
   // File tree
   fileTree: FileTreeStoreState;
   setRootPath: (path: string) => void;
+  initWorkspaceWithContent: (name: string, children: FileNode[]) => void;
   toggleFolder: (path: string) => void;
   selectFile: (path: string) => void;
   setDragging: (isDragging: boolean) => void;
   uploadFiles: (files: FileList, targetPath: string) => void;
   addFilesToTree: (nodes: FileNode[]) => void;
 
-  // File preview
+  // File preview - multi-tab
   filePreview: FilePreviewStoreState;
   openFilePreview: (filePath: string, fileName: string) => void;
-  closeFilePreview: () => void;
+  closeFilePreview: (tabId?: string) => void;
+  closeAllFilePreviews: () => void;
   toggleFilePreview: () => void;
+  selectTab: (tabId: string) => void;
 
   // Global handlers
   handleWSMessage: (message: WSMessage) => void;
@@ -159,6 +168,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     messages: [],
     isStreaming: false,
     streamingContent: '',
+    tokenUsage: {
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+    },
   },
 
   loadSessions: async () => {
@@ -339,6 +353,26 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  initWorkspaceWithContent: (name: string, children: FileNode[]) => {
+    const path = `/${name}`;
+    set({
+      fileTree: {
+        rootPath: path,
+        nodes: [{
+          id: `root-${Date.now()}`,
+          name: name,
+          path: path,
+          type: 'directory',
+          children,
+          isExpanded: true,
+        }],
+        selectedPath: null,
+        expandedPaths: new Set([path]),
+        isDragging: false,
+      },
+    });
+  },
+
   toggleFolder: (path: string) => {
     const { fileTree, sendMessage } = get();
     const isExpanded = fileTree.expandedPaths.has(path);
@@ -466,13 +500,30 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
-  // File preview
+  // File preview - multi-tab
   filePreview: {
     isOpen: false,
-    file: null,
+    tabs: [],
+    activeTabId: null,
   },
 
   openFilePreview: (filePath: string, fileName: string) => {
+    const { filePreview } = get();
+
+    // Check if file already open in a tab
+    const existingTab = filePreview.tabs.find(tab => tab.file.path === filePath);
+    if (existingTab) {
+      // Just switch to that tab
+      set({
+        filePreview: {
+          ...filePreview,
+          isOpen: true,
+          activeTabId: existingTab.id,
+        }
+      });
+      return;
+    }
+
     // Generate mock content based on file type
     const language = getLanguageFromFilename(fileName);
     let content = '';
@@ -492,7 +543,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     content = mockContents[language] || `// ${fileName}\n// Preview content not available for this file type\n\nThis is a sample file preview.\n\nFile path: ${filePath}\nFile name: ${fileName}\nLanguage: ${language}`;
 
     const newFile: FilePreviewFile = {
-      id: `preview-${Date.now()}`,
+      id: `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       name: fileName,
       path: filePath,
       content,
@@ -501,21 +552,80 @@ export const useAppStore = create<AppState>((set, get) => ({
       modifiedAt: Date.now(),
     };
 
+    const newTab = {
+      id: `tab-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      file: newFile,
+      isDirty: false,
+    };
+
     set({
       filePreview: {
         isOpen: true,
-        file: newFile,
+        tabs: [...filePreview.tabs, newTab],
+        activeTabId: newTab.id,
       },
     });
   },
 
-  closeFilePreview: () => {
-    set((state) => ({
+  closeFilePreview: (tabId?: string) => {
+    const { filePreview } = get();
+
+    if (!tabId) {
+      // Close current active tab
+      tabId = filePreview.activeTabId || undefined;
+    }
+
+    if (!tabId) return;
+
+    const tabIndex = filePreview.tabs.findIndex(t => t.id === tabId);
+    if (tabIndex === -1) return;
+
+    const newTabs = filePreview.tabs.filter(t => t.id !== tabId);
+
+    // Determine new active tab
+    let newActiveId = filePreview.activeTabId;
+    if (filePreview.activeTabId === tabId) {
+      // Closed the active tab, switch to neighbor
+      if (newTabs.length === 0) {
+        newActiveId = null;
+      } else if (tabIndex < newTabs.length) {
+        newActiveId = newTabs[tabIndex].id;
+      } else {
+        newActiveId = newTabs[newTabs.length - 1].id;
+      }
+    }
+
+    set({
       filePreview: {
-        ...state.filePreview,
-        isOpen: false,
+        ...filePreview,
+        tabs: newTabs,
+        activeTabId: newActiveId,
+        isOpen: newTabs.length > 0,
       },
-    }));
+    });
+  },
+
+  closeAllFilePreviews: () => {
+    set({
+      filePreview: {
+        isOpen: false,
+        tabs: [],
+        activeTabId: null,
+      },
+    });
+  },
+
+  selectTab: (tabId: string) => {
+    const { filePreview } = get();
+    if (filePreview.tabs.find(t => t.id === tabId)) {
+      set({
+        filePreview: {
+          ...filePreview,
+          activeTabId: tabId,
+          isOpen: true,
+        },
+      });
+    }
   },
 
   toggleFilePreview: () => {

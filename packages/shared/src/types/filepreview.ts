@@ -1,10 +1,17 @@
 /**
- * File preview types for code editor/viewer
+ * File preview types for code editor/viewer (multi-tab support)
  */
+
+export interface FilePreviewTab {
+  id: string;
+  file: FilePreviewFile;
+  isDirty?: boolean;
+}
 
 export interface FilePreviewState {
   isOpen: boolean;
-  file: FilePreviewFile | null;
+  tabs: FilePreviewTab[];
+  activeTabId: string | null;
 }
 
 export interface FilePreviewFile {

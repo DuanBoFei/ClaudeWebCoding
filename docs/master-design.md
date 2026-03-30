@@ -203,6 +203,34 @@ Claude Code CLI 是一个强大的 AI 编程助手，但它的终端界面有一
 
 CI/CD：GitHub Actions 做 lint、build、测试。
 
+## Implementation Log
+
+### 2026-03-30 文件预览与 UI 修复
+
+**多标签页文件预览（已完成）**
+- 支持多文件 Tab 切换，每个 Tab 显示文件图标、名称和关闭按钮
+- Tab 栏位于预览区域顶部，活动 Tab 有橙色顶部边框高亮
+- 新增 `FilePreviewTab` 类型：`{ id, file, isDirty? }`
+- Store 新增方法：`openFilePreview`, `closeFilePreview(tabId?)`, `closeAllFilePreviews`, `selectTab`
+- 点击文件树中的文件：已打开则切换 Tab，未打开则新建 Tab
+
+**文件预览收起状态重构（已修复）**
+- 新增 `CollapsedSidebar` 组件，收起时显示在左侧的窄边栏（40px 宽）
+- 收起状态视觉：
+  - 完整 `bg-panel` 背景和边框，不再使用 translate 动画导致的割裂感
+  - 顶部展开按钮（右箭头）
+  - 中间显示橙色竖条表示打开的 Tab 数量
+  - 底部显示 Tab 数量徽章
+- 收起按钮位置固定在左侧栏右侧，不再有残留文字问题
+
+**输入框文字颜色修复（已修复）**
+- `ChatArea.tsx` 输入框：`text-primary` → `text-white`
+- 确保在深色背景 `#13111C` 上文字清晰可见
+
+**拖拽文件夹重复目录修复（已修复）**
+- 问题：拖入单个文件夹时，`setRootPath` 创建空目录，然后 `addFilesToTree` 又创建同名目录带内容
+- 修复：新增 `initWorkspaceWithContent(name, children)` 方法，首次拖入单个文件夹时直接以其内容作为根节点
+
 ## Next Steps
 
 1. **Day 1**: 搭建 monorepo 结构，配置 pnpm workspace，前后端能分别启动

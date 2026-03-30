@@ -119,8 +119,10 @@ function FileTreeNode({
 
 // Workspace section component
 function WorkspaceSection() {
-  const { fileTree, setRootPath, toggleFolder, selectFile, setDragging, uploadFiles, addFilesToTree, openFilePreview } = useAppStore();
+  const { fileTree, setRootPath, toggleFolder, selectFile, setDragging, uploadFiles, addFilesToTree, openFilePreview, initWorkspaceWithContent } = useAppStore();
   const [isExpanded, setIsExpanded] = useState(true);
+  const [isDropLoading, setIsDropLoading] = useState(false);
+  const [dropFeedback, setDropFeedback] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropZoneRef = useRef<HTMLDivElement>(null);
 
@@ -194,52 +196,98 @@ function WorkspaceSection() {
     const items = e.dataTransfer.items;
     if (!items || items.length === 0) return;
 
-    // If no workspace opened, create one from the first dropped item name
-    let rootPath = fileTree.rootPath;
-    if (!rootPath && items.length > 0) {
-      const firstItem = items[0].webkitGetAsEntry();
-      if (firstItem) {
-        rootPath = firstItem.fullPath || `/${firstItem.name}`;
-        setRootPath(rootPath);
+    // Start loading state
+    setIsDropLoading(true);
+
+    try {
+      const isFirstDrop = !fileTree.rootPath;
+      let rootPath = fileTree.rootPath;
+
+      // If no workspace opened, check if dropping a single folder
+      if (isFirstDrop && items.length === 1) {
+        const firstItem = items[0].webkitGetAsEntry();
+        if (firstItem?.isDirectory) {
+          // Dropping a single folder - use it as the root workspace with content
+          const children = await readDirectoryEntry(firstItem as FileSystemDirectoryEntry);
+          initWorkspaceWithContent(firstItem.name, children || []);
+
+          const fileCount = children.filter(n => n.type === 'file').length;
+          const folderCount = children.filter(n => n.type === 'directory').length;
+          setDropFeedback(`Added ${fileCount} file${fileCount !== 1 ? 's' : ''}, ${folderCount} folder${folderCount !== 1 ? 's' : ''}`);
+          setTimeout(() => setDropFeedback(null), 3000);
+          setIsDropLoading(false);
+          return;
+        }
       }
-    }
 
-    if (!rootPath) return;
-
-    const nodes: FileNode[] = [];
-
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i].webkitGetAsEntry();
-      if (!item) continue;
-
-      if (item.isFile) {
-        const fileEntry = item as FileSystemFileEntry;
-        const file = await new Promise<File>((resolve) => fileEntry.file(resolve));
-        nodes.push({
-          id: `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-          name: item.name,
-          path: `${rootPath}/${item.name}`,
-          type: 'file',
-          size: file.size,
-          modifiedAt: file.lastModified,
-        });
-      } else if (item.isDirectory) {
-        const children = await readDirectoryEntry(item as FileSystemDirectoryEntry);
-        nodes.push({
-          id: `dir-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-          name: item.name,
-          path: `${rootPath}/${item.name}`,
-          type: 'directory',
-          children,
-          isExpanded: false,
-        });
+      // If no workspace opened and dropping files/multiple items
+      if (isFirstDrop && items.length > 0) {
+        const firstItem = items[0].webkitGetAsEntry();
+        if (firstItem) {
+          rootPath = firstItem.fullPath || `/${firstItem.name}`;
+          // Use parent folder name as workspace name for files
+          if (firstItem.isFile) {
+            rootPath = '/workspace';
+          }
+          setRootPath(rootPath);
+        }
       }
-    }
 
-    if (nodes.length > 0) {
-      addFilesToTree(nodes);
+      if (!rootPath) {
+        setIsDropLoading(false);
+        return;
+      }
+
+      const nodes: FileNode[] = [];
+      let fileCount = 0;
+      let folderCount = 0;
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i].webkitGetAsEntry();
+        if (!item) continue;
+
+        if (item.isFile) {
+          const fileEntry = item as FileSystemFileEntry;
+          const file = await new Promise<File>((resolve) => fileEntry.file(resolve));
+          nodes.push({
+            id: `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            name: item.name,
+            path: `${rootPath}/${item.name}`,
+            type: 'file',
+            size: file.size,
+            modifiedAt: file.lastModified,
+          });
+          fileCount++;
+        } else if (item.isDirectory) {
+          // Skip if this is the root folder we already handled
+          if (isFirstDrop && items.length === 1) continue;
+
+          const children = await readDirectoryEntry(item as FileSystemDirectoryEntry);
+          nodes.push({
+            id: `dir-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            name: item.name,
+            path: `${rootPath}/${item.name}`,
+            type: 'directory',
+            children,
+            isExpanded: false,
+          });
+          folderCount++;
+        }
+      }
+
+      if (nodes.length > 0) {
+        addFilesToTree(nodes);
+        setDropFeedback(`Added ${fileCount} file${fileCount !== 1 ? 's' : ''}, ${folderCount} folder${folderCount !== 1 ? 's' : ''}`);
+        setTimeout(() => setDropFeedback(null), 3000);
+      }
+    } catch (error) {
+      console.error('Error processing dropped items:', error);
+      setDropFeedback('Error adding files');
+      setTimeout(() => setDropFeedback(null), 3000);
+    } finally {
+      setIsDropLoading(false);
     }
-  }, [setDragging, fileTree.rootPath, setRootPath, addFilesToTree, readDirectoryEntry]);
+  }, [setDragging, fileTree.rootPath, setRootPath, addFilesToTree, readDirectoryEntry, initWorkspaceWithContent]);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -307,8 +355,22 @@ function WorkspaceSection() {
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`max-h-64 overflow-y-auto ${fileTree.isDragging ? 'bg-accent-primary/10 border-2 border-dashed border-accent-primary/50' : ''}`}
+          className={`max-h-64 overflow-y-auto relative ${fileTree.isDragging ? 'bg-accent-primary/10 border-2 border-dashed border-accent-primary/50' : ''}`}
         >
+          {/* Loading overlay */}
+          {isDropLoading && (
+            <div className="absolute inset-0 bg-panel/80 backdrop-blur-sm flex flex-col items-center justify-center z-10">
+              <div className="animate-spin rounded-full h-8 w-8 border-2 border-accent-primary border-t-transparent mb-2"></div>
+              <span className="text-sm text-secondary">Processing files...</span>
+            </div>
+          )}
+
+          {/* Feedback toast */}
+          {dropFeedback && (
+            <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-success/90 text-white px-4 py-1.5 rounded-full text-xs font-medium z-20 shadow-lg animate-fade-in">
+              {dropFeedback}
+            </div>
+          )}
           {!fileTree.rootPath ? (
             <div className="px-4 py-6 text-center">
               <div className="text-3xl mb-2 opacity-50">📁</div>

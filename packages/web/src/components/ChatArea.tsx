@@ -73,7 +73,7 @@ export default function ChatArea() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Describe your next task or use / for commands..."
-            className="w-full bg-elevated border border-default rounded-lg px-4 py-3 pr-12 text-sm text-primary placeholder:text-tertiary focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/30 resize-none transition-all"
+            className="w-full bg-elevated border border-default rounded-lg px-4 py-3 pr-12 text-sm text-white placeholder:text-tertiary focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/30 resize-none transition-all"
             rows={3}
             disabled={chat.isStreaming}
           />
@@ -87,7 +87,7 @@ export default function ChatArea() {
         </div>
         <div className="flex items-center justify-between mt-2 text-xs text-tertiary">
           <span>Press Enter to send, Shift+Enter for new line</span>
-          <span>{input.length} chars</span>
+          <TokenDisplay />
         </div>
       </div>
     </div>
@@ -100,5 +100,61 @@ function SendIcon() {
       <line x1="22" y1="2" x2="11" y2="13"></line>
       <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
     </svg>
+  );
+}
+
+function TokenDisplay() {
+  const { chat } = useAppStore();
+  const { tokenUsage, messages } = chat;
+
+  // Calculate context window usage (approximate)
+  const contextWindow = 200000; // Claude's context window
+  const estimatedContextUsed = messages.reduce((acc, msg) => {
+    return acc + Math.ceil(msg.content.length / 4); // Rough estimate: 4 chars ≈ 1 token
+  }, 0);
+  const contextPercentage = Math.min((estimatedContextUsed / contextWindow) * 100, 100);
+
+  return (
+    <div className="flex items-center gap-4">
+      {/* Token Usage */}
+      <div className="flex items-center gap-2" title="Input / Output tokens for last response">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-tertiary">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M12 6v6l4 2"></path>
+        </svg>
+        <span>
+          {tokenUsage.totalTokens > 0 ? (
+            <>
+              <span className="text-accent-primary">{tokenUsage.inputTokens.toLocaleString()}</span>
+              <span className="mx-1">/</span>
+              <span className="text-success">{tokenUsage.outputTokens.toLocaleString()}</span>
+            </>
+          ) : (
+            <span className="text-tertiary">-- / --</span>
+          )}
+        </span>
+      </div>
+
+      {/* Context Window */}
+      <div className="flex items-center gap-2" title="Estimated context window usage">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-tertiary">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="3" y1="9" x2="21" y2="9"></line>
+        </svg>
+        <div className="flex items-center gap-1.5">
+          <div className="w-16 h-1.5 bg-elevated rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                contextPercentage > 80 ? 'bg-error' : contextPercentage > 50 ? 'bg-warning' : 'bg-success'
+              }`}
+              style={{ width: `${contextPercentage}%` }}
+            />
+          </div>
+          <span className="text-tertiary min-w-[3rem] text-right">
+            {contextPercentage.toFixed(1)}%
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }

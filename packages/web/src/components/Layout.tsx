@@ -87,7 +87,7 @@ export default function Layout() {
       </aside>
 
       {/* File Preview Overlay */}
-      {filePreview.file && <FilePreview />}
+      {filePreview.tabs.length > 0 && <FilePreview />}
 
       {/* Middle — Chat Area */}
       <main className="flex-1 flex flex-col min-w-0 relative" style={{ backgroundColor: '#13111C' }}>
