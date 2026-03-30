@@ -1,0 +1,4 @@
+.gstack
+spikes/
+**/node_modules/
+**/*.log

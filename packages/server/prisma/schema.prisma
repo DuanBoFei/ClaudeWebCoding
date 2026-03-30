@@ -1,0 +1,33 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id           String    @id @default(uuid())
+  title        String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  messageCount Int       @default(0)
+  tokenUsage   Int       @default(0)
+  model        String    @default("claude-3-opus-20240229")
+  messages     Message[]
+
+  @@index([updatedAt])
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      String // 'user' | 'assistant' | 'system'
+  content   String
+  timestamp DateTime @default(now())
+  metadata  String? // JSON string for toolCalls, usage, etc.
+
+  @@index([sessionId, timestamp])
+}
