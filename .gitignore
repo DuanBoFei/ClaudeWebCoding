@@ -2,3 +2,21 @@
 spikes/
 **/node_modules/
 **/*.log
+
+# Build outputs
+**/dist/
+**/tsconfig.tsbuildinfo
+
+# Database
+*.db
+*.db-journal
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
